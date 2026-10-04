@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: electrician-management-portal
+    env: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    region: singapore # Closest to India for optimal latency
+    envVars:
+      - key: TZ
+        value: Asia/Kolkata
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_USERNAME
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false

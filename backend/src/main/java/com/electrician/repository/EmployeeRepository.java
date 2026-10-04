@@ -1,0 +1,28 @@
+package com.electrician.repository;
+
+import com.electrician.entity.Employee;
+import com.electrician.entity.EmployeeStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface EmployeeRepository extends JpaRepository<Employee, Long> {
+    Optional<Employee> findByEmployeeCode(String employeeCode);
+    boolean existsByEmployeeCode(String employeeCode);
+    List<Employee> findByStatus(EmployeeStatus status);
+
+    @Query("SELECT e FROM Employee e WHERE " +
+           "(:search IS NULL OR LOWER(e.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "OR LOWER(e.employeeCode) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "OR LOWER(e.phone) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+           "AND (:status IS NULL OR e.status = :status) " +
+           "ORDER BY e.id ASC")
+    List<Employee> searchEmployees(@Param("search") String search, @Param("status") EmployeeStatus status);
+
+    long countByStatus(EmployeeStatus status);
+}

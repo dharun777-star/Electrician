@@ -1,0 +1,113 @@
+import React, { useState } from 'react';
+import { useAuth } from './hooks/useAuth';
+import Navbar from './components/Navbar';
+import Sidebar from './components/Sidebar';
+import MobileNav from './components/MobileNav';
+
+// Admin Pages
+import LoginPage from './pages/LoginPage';
+import AdminDashboard from './pages/AdminDashboard';
+import EmployeesPage from './pages/EmployeesPage';
+import EmployeeDetailPage from './pages/EmployeeDetailPage';
+import AttendancePage from './pages/AttendancePage';
+import WorkLogsPage from './pages/WorkLogsPage';
+import LocationsPage from './pages/LocationsPage';
+import SalaryPage from './pages/SalaryPage';
+import ReportsPage from './pages/ReportsPage';
+import SettingsPage from './pages/SettingsPage';
+
+export default function App() {
+  const { user, isAdmin, loading, logout } = useAuth();
+  const [currentTab, setCurrentTab] = useState('dashboard');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
+
+  if (loading) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'var(--bg-main)',
+        color: 'var(--text-muted)'
+      }}>
+        Initializing R. Nipeksha Management Portal...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  if (!isAdmin) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'var(--bg-main)',
+        color: 'var(--text-main)',
+        padding: 24,
+        textAlign: 'center'
+      }}>
+        <h2 style={{ marginBottom: 12 }}>Access Denied</h2>
+        <p style={{ color: 'var(--text-muted)', marginBottom: 24 }}>
+          This portal is reserved for Owner / Admin management only.
+        </p>
+        <button onClick={logout} className="btn btn-primary">
+          Log Out & Return to Login
+        </button>
+      </div>
+    );
+  }
+
+  const handleNavigate = (tab) => {
+    setCurrentTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectEmployee = (id) => {
+    setSelectedEmployeeId(id);
+  };
+
+  return (
+    <div className="app-container">
+      {/* Sidebar for Desktop */}
+      <Sidebar currentTab={currentTab} onNavigate={handleNavigate} />
+
+      <div className="main-content">
+        {/* Top Navbar */}
+        <Navbar onNavigate={handleNavigate} currentTab={currentTab} />
+
+        {/* Dynamic Page Router */}
+        <main className="page-body">
+          {currentTab === 'dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
+          {currentTab === 'employees' && (
+            <EmployeesPage
+              onNavigate={handleNavigate}
+              onSelectEmployee={handleSelectEmployee}
+            />
+          )}
+          {currentTab === 'employee-detail' && (
+            <EmployeeDetailPage
+              employeeId={selectedEmployeeId}
+              onNavigate={handleNavigate}
+            />
+          )}
+          {currentTab === 'attendance' && <AttendancePage />}
+          {currentTab === 'work-logs' && <WorkLogsPage onNavigate={handleNavigate} />}
+          {currentTab === 'locations' && <LocationsPage />}
+          {currentTab === 'salary' && <SalaryPage />}
+          {currentTab === 'reports' && <ReportsPage />}
+          {currentTab === 'settings' && <SettingsPage />}
+        </main>
+
+        {/* Bottom Navigation for Mobile */}
+        <MobileNav currentTab={currentTab} onNavigate={handleNavigate} />
+      </div>
+    </div>
+  );
+}
