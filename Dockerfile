@@ -5,17 +5,16 @@ FROM node:20-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
-RUN npm ci
+RUN npm install
 
 COPY frontend/ ./
 RUN npm run build
 
 # -------------------------------------------------------------
-# Stage 2: Build the Spring Boot backend with embedded frontend
+# Stage 2: Build the Spring Boot backend with official Maven 3.9 + Java 21
 # -------------------------------------------------------------
-FROM eclipse-temurin:21-jdk-alpine AS backend-builder
+FROM maven:3.9.9-eclipse-temurin-21 AS backend-builder
 WORKDIR /app/backend
-RUN apk add --no-cache maven
 
 COPY backend/pom.xml ./
 COPY backend/src ./src
@@ -23,26 +22,27 @@ COPY backend/src ./src
 # Copy built frontend static assets into Spring Boot resources
 COPY --from=frontend-builder /app/frontend/dist ./src/main/resources/static
 
-# Build standalone production executable JAR
+# Build standalone production executable JAR with memory limit for cloud builders
+ENV MAVEN_OPTS="-Xmx512m -XX:+TieredCompilation -XX:TieredStopAtLevel=1"
 RUN mvn clean package -DskipTests
 
 # -------------------------------------------------------------
 # Stage 3: Production Runtime
 # -------------------------------------------------------------
-FROM eclipse-temurin:21-jre-alpine AS runner
+FROM eclipse-temurin:21-jre-jammy AS runner
 WORKDIR /app
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 
-# Copy packaged jar from backend builder stage
 COPY --from=backend-builder /app/backend/target/*.jar app.jar
+RUN chown appuser:appgroup app.jar
 
-RUN chown -R appuser:appgroup /app
 USER appuser
 
 ENV PORT=8080
 ENV TZ=Asia/Kolkata
+ENV JAVA_OPTS="-Xms128m -Xmx384m -XX:+UseG1GC"
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-Duser.timezone=Asia/Kolkata", "-jar", "app.jar"]
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -Djava.security.egd=file:/dev/./urandom -Duser.timezone=Asia/Kolkata -jar app.jar"]
