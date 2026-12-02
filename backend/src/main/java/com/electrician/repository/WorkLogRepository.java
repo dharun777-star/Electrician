@@ -24,6 +24,8 @@ public interface WorkLogRepository extends JpaRepository<WorkLog, Long> {
 
     List<WorkLog> findByEmployeeIdOrderByStartTimeDesc(Long employeeId);
 
+    void deleteByEmployeeId(Long employeeId);
+
     List<WorkLog> findByEmployeeIdAndWorkDateOrderByStartTimeDesc(Long employeeId, LocalDate workDate);
 
     long countByWorkDateAndStatus(LocalDate date, WorkStatus status);

@@ -11,6 +11,7 @@ public class SalaryRecordDto {
     private Long employeeId;
     private String employeeName;
     private String employeeCode;
+    private String employeePhone;
     private String salaryMonth;
     private BigDecimal totalShifts;
     private BigDecimal salaryPerShift;
@@ -59,6 +60,14 @@ public class SalaryRecordDto {
 
     public void setEmployeeCode(String employeeCode) {
         this.employeeCode = employeeCode;
+    }
+
+    public String getEmployeePhone() {
+        return employeePhone;
+    }
+
+    public void setEmployeePhone(String employeePhone) {
+        this.employeePhone = employeePhone;
     }
 
     public String getSalaryMonth() {

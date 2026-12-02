@@ -186,10 +186,11 @@ public class AttendanceService {
             if (dto.getNotes() != null) {
                 attendance.setNotes(dto.getNotes());
             }
-            if (dto.getWorkStartTime() != null) {
+            if (dto.getStatus() == AttendanceStatus.ABSENT || dto.getStatus() == AttendanceStatus.LEAVE) {
+                attendance.setWorkStartTime(null);
+                attendance.setWorkEndTime(null);
+            } else {
                 attendance.setWorkStartTime(dto.getWorkStartTime());
-            }
-            if (dto.getWorkEndTime() != null) {
                 attendance.setWorkEndTime(dto.getWorkEndTime());
             }
         } else {
@@ -200,10 +201,11 @@ public class AttendanceService {
                     shifts,
                     dto.getNotes()
             );
-            if (dto.getWorkStartTime() != null) {
+            if (dto.getStatus() == AttendanceStatus.ABSENT || dto.getStatus() == AttendanceStatus.LEAVE) {
+                attendance.setWorkStartTime(null);
+                attendance.setWorkEndTime(null);
+            } else {
                 attendance.setWorkStartTime(dto.getWorkStartTime());
-            }
-            if (dto.getWorkEndTime() != null) {
                 attendance.setWorkEndTime(dto.getWorkEndTime());
             }
         }

@@ -6,6 +6,7 @@ import {
   Eye,
   Edit2,
   UserX,
+  Trash2,
   Phone,
   Mail,
   MapPin,
@@ -68,6 +69,7 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
   const handleOpenAddModal = () => {
     setEditingEmployee(null);
     setFormData({
+      employeeCode: '',
       name: '',
       phone: '',
       email: '',
@@ -85,6 +87,7 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
   const handleOpenEditModal = (emp) => {
     setEditingEmployee(emp);
     setFormData({
+      employeeCode: emp.employeeCode || '',
       name: emp.name,
       phone: emp.phone,
       email: emp.email || '',
@@ -140,6 +143,18 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
         fetchEmployees();
       } catch (err) {
         toast.error('Failed to deactivate employee.');
+      }
+    }
+  };
+
+  const handleDeletePermanent = async (emp) => {
+    if (window.confirm(`Permanently remove ${emp.name} (${emp.employeeCode}) and all their records? This cannot be undone.`)) {
+      try {
+        await employeeService.remove(emp.id);
+        toast.success(`Employee ${emp.name} permanently removed.`);
+        fetchEmployees();
+      } catch (err) {
+        toast.error(err.message || 'Failed to delete employee.');
       }
     }
   };
@@ -231,8 +246,20 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
-                    No employees found matching criteria.
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px 16px', color: 'var(--text-muted)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                      <AlertCircle size={32} color="var(--primary)" />
+                      <div style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--text-main)' }}>
+                        No Electricians Added Yet
+                      </div>
+                      <p style={{ maxWidth: 420, fontSize: '0.84rem', margin: '0 0 6px 0', color: 'var(--text-dim)' }}>
+                        All employee records are added and managed by the Admin. Click below to add your first electrician crew member.
+                      </p>
+                      <button onClick={handleOpenAddModal} className="btn btn-primary btn-sm">
+                        <Plus size={15} />
+                        <span>Add Electrician</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -282,12 +309,19 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                         {emp.status === 'ACTIVE' && (
                           <button
                             onClick={() => handleDeactivate(emp)}
-                            className="btn btn-danger btn-sm"
+                            className="btn btn-secondary btn-sm"
                             title="Deactivate"
                           >
                             <UserX size={15} />
                           </button>
                         )}
+                        <button
+                          onClick={() => handleDeletePermanent(emp)}
+                          className="btn btn-danger btn-sm"
+                          title="Delete Permanently"
+                        >
+                          <Trash2 size={15} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -308,6 +342,19 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
         <form onSubmit={handleFormSubmit}>
           <div className="form-row">
             <div className="form-group">
+              <label className="form-label">Employee Code</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="e.g. EMP001 (auto if blank)"
+                value={formData.employeeCode}
+                onChange={(e) => setFormData({ ...formData, employeeCode: e.target.value.toUpperCase() })}
+              />
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                {editingEmployee ? 'Admin can change code anytime.' : 'Leave blank to auto-assign.'}
+              </span>
+            </div>
+            <div className="form-group">
               <label className="form-label">Full Name *</label>
               <input
                 type="text"
@@ -318,8 +365,11 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 required
               />
             </div>
+          </div>
+
+          <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Phone Number *</label>
+              <label className="form-label">Phone Number (Mobile) *</label>
               <input
                 type="tel"
                 className="form-input"
@@ -329,9 +379,6 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 required
               />
             </div>
-          </div>
-
-          <div className="form-row">
             <div className="form-group">
               <label className="form-label">Email Address</label>
               <input
@@ -342,8 +389,11 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               />
             </div>
+          </div>
+
+          <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Salary Per Shift (₹) *</label>
+              <label className="form-label">Assigned Salary Per Shift (₹) *</label>
               <input
                 type="number"
                 step="50"
@@ -355,9 +405,6 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 required
               />
             </div>
-          </div>
-
-          <div className="form-row">
             <div className="form-group">
               <label className="form-label">Joining Date *</label>
               <input
@@ -368,8 +415,11 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 required
               />
             </div>
+          </div>
+
+          <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Emergency Contact</label>
+              <label className="form-label">Emergency Contact Phone</label>
               <input
                 type="tel"
                 className="form-input"
@@ -378,6 +428,19 @@ export default function EmployeesPage({ onNavigate, onSelectEmployee }) {
                 onChange={(e) => setFormData({ ...formData, emergencyContact: e.target.value })}
               />
             </div>
+            {editingEmployee && (
+              <div className="form-group">
+                <label className="form-label">Account Status</label>
+                <select
+                  className="form-select"
+                  value={formData.status}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                >
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="form-group">

@@ -6,6 +6,7 @@ export const employeeService = {
   create: (data) => api.post('/employees', data),
   update: (id, data) => api.put(`/employees/${id}`, data),
   deactivate: (id) => api.delete(`/employees/${id}`),
+  remove: (id) => api.delete(`/employees/${id}?permanent=true`),
   
   // Employee self-service
   getMyProfile: () => api.get('/employees/me'),

@@ -14,3 +14,4 @@ public class ElectricianManagementApplication {
         SpringApplication.run(ElectricianManagementApplication.class, args);
     }
 }
+

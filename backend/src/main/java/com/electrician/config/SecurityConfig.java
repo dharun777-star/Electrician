@@ -2,6 +2,7 @@ package com.electrician.config;
 
 import com.electrician.security.CustomUserDetailsService;
 import com.electrician.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -76,8 +77,15 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Session expired or authentication required\"}");
+                        })
+                )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/error").permitAll()
+                        .requestMatchers("/api/auth/login", "/error").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         // Static resources & SPA client routes
@@ -99,8 +107,16 @@ public class SecurityConfig {
                                 "/salary",
                                 "/locations",
                                 "/reports",
-                                "/settings"
+                                "/settings",
+                                "/checkin",
+                                "/checkin/**",
+                                "/track-checkin",
+                                "/track-checkin/**"
                         ).permitAll()
+                        // Public mobile location check-in & phone tracking
+                        .requestMatchers(HttpMethod.POST, "/api/locations/public-checkin").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/locations/public-worker-info").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/locations/track").permitAll()
                         // Business Profile
                         .requestMatchers(HttpMethod.GET, "/api/business-profile").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/business-profile").hasRole("ADMIN")

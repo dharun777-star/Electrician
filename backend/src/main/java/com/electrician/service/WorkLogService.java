@@ -5,6 +5,8 @@ import com.electrician.dto.WorkLogDto;
 import com.electrician.dto.WorkLogEndRequest;
 import com.electrician.dto.WorkLogManualRequest;
 import com.electrician.dto.WorkLogStartRequest;
+import com.electrician.dto.PublicCheckinRequest;
+import com.electrician.dto.PhoneTrackingDto;
 import com.electrician.entity.*;
 import com.electrician.exception.BadRequestException;
 import com.electrician.exception.ResourceNotFoundException;
@@ -176,8 +178,7 @@ public class WorkLogService {
             if (startDate != null && endDate != null) {
                 list = workLogRepository.findByWorkDateBetweenOrderByStartTimeDesc(startDate, endDate);
             } else {
-                LocalDate now = LocalDate.now(KOLKATA_ZONE);
-                list = workLogRepository.findByWorkDateBetweenOrderByStartTimeDesc(now.minusDays(30), now);
+                list = workLogRepository.findRecentWorkLogs();
             }
         }
 
@@ -296,6 +297,21 @@ public class WorkLogService {
         }
 
         WorkLog saved = workLogRepository.save(workLog);
+
+        if (Boolean.TRUE.equals(request.getSyncAttendance()) && workLog.getEmployeeId() != null && workLog.getWorkDate() != null) {
+            Optional<Attendance> todayAtt = attendanceRepository.findByEmployeeIdAndAttendanceDate(workLog.getEmployeeId(), workLog.getWorkDate());
+            if (todayAtt.isPresent()) {
+                Attendance att = todayAtt.get();
+                if (workLog.getStartTime() != null) {
+                    att.setWorkStartTime(workLog.getStartTime().toLocalTime());
+                }
+                if (workLog.getEndTime() != null) {
+                    att.setWorkEndTime(workLog.getEndTime().toLocalTime());
+                }
+                attendanceRepository.save(att);
+            }
+        }
+
         Employee employee = employeeRepository.findById(saved.getEmployeeId()).orElse(null);
         return mapToDto(saved, employee);
     }
@@ -306,6 +322,150 @@ public class WorkLogService {
             throw new ResourceNotFoundException("Work session not found with id: " + workLogId);
         }
         workLogRepository.deleteById(workLogId);
+    }
+
+    private boolean phoneMatches(String storedPhone, String searchPhone) {
+        if (storedPhone == null || searchPhone == null) return false;
+        String s = storedPhone.replaceAll("[^0-9]", "");
+        String q = searchPhone.replaceAll("[^0-9]", "");
+        if (s.isEmpty() || q.isEmpty()) return false;
+        if (s.equals(q) || s.contains(q) || q.contains(s)) return true;
+
+        // Check standard 10-digit Indian mobile format (ignoring +91, 91 or leading 0)
+        String s10 = s.length() >= 10 ? s.substring(s.length() - 10) : s;
+        String q10 = q.length() >= 10 ? q.substring(q.length() - 10) : q;
+        return s10.equals(q10) || s10.contains(q10) || q10.contains(s10);
+    }
+
+    @Transactional
+    public WorkLogDto publicCheckin(PublicCheckinRequest request) {
+        if (request.getPhone() == null || request.getPhone().trim().isEmpty()) {
+            throw new BadRequestException("Employee mobile number is required");
+        }
+        String cleanPhone = request.getPhone().replaceAll("[^0-9]", "");
+        if (cleanPhone.isEmpty()) {
+            throw new BadRequestException("Valid mobile number is required");
+        }
+
+        Employee employee = employeeRepository.findAll().stream()
+                .filter(e -> phoneMatches(e.getPhone(), request.getPhone()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No electrician found registered with mobile number: " + request.getPhone()));
+
+        if (employee.getStatus() == EmployeeStatus.INACTIVE) {
+            throw new BadRequestException("Electrician " + employee.getName() + " is currently marked INACTIVE");
+        }
+
+        LocalDateTime now = LocalDateTime.now(KOLKATA_ZONE);
+        LocalDate today = now.toLocalDate();
+
+        // Check if employee already has an active WORKING session today
+        Optional<WorkLog> activeSession = workLogRepository.findFirstByEmployeeIdAndStatusOrderByStartTimeDesc(
+                employee.getId(), WorkStatus.WORKING);
+
+        WorkLog workLog;
+        if (activeSession.isPresent()) {
+            workLog = activeSession.get();
+            workLog.setStartLatitude(request.getLatitude());
+            workLog.setStartLongitude(request.getLongitude());
+            if (request.getNotes() != null && !request.getNotes().isBlank()) {
+                workLog.setNotes(request.getNotes());
+            }
+        } else {
+            String note = request.getNotes() != null && !request.getNotes().isBlank() 
+                    ? request.getNotes() 
+                    : (request.getSiteName() != null ? "Job Site: " + request.getSiteName() : "Live Mobile Check-in");
+            workLog = new WorkLog(
+                    employee.getId(),
+                    today,
+                    now,
+                    request.getLatitude(),
+                    request.getLongitude(),
+                    note
+            );
+        }
+
+        WorkLog saved = workLogRepository.save(workLog);
+
+        // Auto mark or update attendance for today
+        Optional<Attendance> todayAttOpt = attendanceRepository.findByEmployeeIdAndAttendanceDate(employee.getId(), today);
+        if (todayAttOpt.isPresent()) {
+            Attendance att = todayAttOpt.get();
+            att.setStatus(AttendanceStatus.PRESENT);
+            if (att.getWorkStartTime() == null) {
+                att.setWorkStartTime(now.toLocalTime());
+            }
+            attendanceRepository.save(att);
+        } else {
+            AttendanceDto attendanceDto = new AttendanceDto();
+            attendanceDto.setEmployeeId(employee.getId());
+            attendanceDto.setAttendanceDate(today);
+            attendanceDto.setStatus(AttendanceStatus.PRESENT);
+            attendanceDto.setNumberOfShifts(BigDecimal.valueOf(1.0));
+            attendanceDto.setWorkStartTime(now.toLocalTime());
+            attendanceDto.setNotes("Auto-marked via Mobile GPS Check-in (" + employee.getPhone() + ")");
+            attendanceService.saveOrUpdateAttendance(attendanceDto);
+        }
+
+        return mapToDto(saved, employee);
+    }
+
+    @Transactional(readOnly = true)
+    public PhoneTrackingDto getLatestLocationByPhone(String phone) {
+        PhoneTrackingDto dto = new PhoneTrackingDto();
+        if (phone == null || phone.trim().isEmpty()) {
+            dto.setFound(false);
+            dto.setMessage("Phone number is required");
+            return dto;
+        }
+
+        Optional<Employee> empOpt = employeeRepository.findAll().stream()
+                .filter(e -> phoneMatches(e.getPhone(), phone))
+                .findFirst();
+
+        if (empOpt.isEmpty()) {
+            dto.setFound(false);
+            dto.setMessage("No electrician registered with mobile number: " + phone);
+            return dto;
+        }
+
+        Employee emp = empOpt.get();
+        dto.setFound(true);
+        dto.setEmployeeId(emp.getId());
+        dto.setEmployeeName(emp.getName());
+        dto.setEmployeeCode(emp.getEmployeeCode());
+        dto.setEmployeePhone(emp.getPhone());
+        dto.setEmployeeAddress(emp.getAddress());
+        dto.setEmployeeStatus(emp.getStatus().name());
+        dto.setSalaryPerShift(emp.getSalaryPerShift().doubleValue());
+
+        List<WorkLog> history = workLogRepository.findByEmployeeIdOrderByStartTimeDesc(emp.getId());
+        if (!history.isEmpty()) {
+            // Prioritize the latest session with GPS coordinates, or the most recent one
+            WorkLog latestWithGps = history.stream()
+                    .filter(w -> (w.getStartLatitude() != null && w.getStartLongitude() != null)
+                              || (w.getEndLatitude() != null && w.getEndLongitude() != null))
+                    .findFirst()
+                    .orElse(history.get(0));
+
+            WorkLogDto workDto = mapToDto(latestWithGps, emp);
+            dto.setLatestWorkLog(workDto);
+            Double lat = workDto.getStartLatitude() != null ? workDto.getStartLatitude() : workDto.getEndLatitude();
+            Double lng = workDto.getStartLongitude() != null ? workDto.getStartLongitude() : workDto.getEndLongitude();
+            if (lat != null && lng != null) {
+                dto.setGoogleMapsUrl("https://www.google.com/maps?q=" + lat + "," + lng);
+                dto.setHasGps(true);
+                dto.setMessage("Latest GPS location tracked successfully");
+            } else {
+                dto.setHasGps(false);
+                dto.setMessage("Work session recorded without GPS coordinates");
+            }
+        } else {
+            dto.setHasGps(false);
+            dto.setMessage("No GPS check-ins recorded yet for " + emp.getName());
+        }
+
+        return dto;
     }
 
     private WorkLogDto mapToDto(WorkLog log, Employee employee) {

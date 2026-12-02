@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Zap, Clock, LogOut, User } from 'lucide-react';
+import { Zap, Clock, LogOut, User, Play } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useBusinessProfile } from '../hooks/useBusinessProfile';
 import { formatDateIndian, getDayName } from '../utils/dateUtils';
 
-export default function Navbar({ onNavigate, currentTab }) {
+export default function Navbar({ onNavigate, currentTab, onWatchIntro }) {
   const { user, logout, isAdmin } = useAuth();
   const { profile } = useBusinessProfile();
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -34,6 +34,20 @@ export default function Navbar({ onNavigate, currentTab }) {
       </div>
 
       <div className="nav-actions">
+        {/* Watch Intro Button */}
+        {onWatchIntro && (
+          <button
+            type="button"
+            className="btn-watch-intro"
+            onClick={onWatchIntro}
+            style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+            title="Replay Electrician Tools & Craft Intro Video"
+          >
+            <Play size={13} fill="#FBBF24" />
+            <span>🎬 Intro Video</span>
+          </button>
+        )}
+
         {/* Live Indian Clock */}
         <div className="live-clock-badge" title="Live Server Time (Asia/Kolkata)">
           <span className="live-pulse" />

@@ -27,3 +27,5 @@ yarn-error.log*
 .env
 .env.local
 *.ps1.tmp
+decrypt_wb.ps1
+check_vault.ps1

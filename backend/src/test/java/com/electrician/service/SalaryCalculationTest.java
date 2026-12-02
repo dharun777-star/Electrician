@@ -2,10 +2,12 @@ package com.electrician.service;
 
 import com.electrician.entity.PaymentStatus;
 import com.electrician.entity.SalaryRecord;
+import com.electrician.entity.WeeklySalaryRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -69,5 +71,27 @@ class SalaryCalculationTest {
 
         assertEquals(0, BigDecimal.valueOf(29400.00).compareTo(record.getShiftSalary()));
         assertEquals(0, BigDecimal.valueOf(29400.00).compareTo(record.getFinalSalary()));
+    }
+
+    @Test
+    @DisplayName("Should accurately calculate weekly salary with adjustments and floor at zero")
+    void testWeeklySalaryCalculation() {
+        WeeklySalaryRecord weekly = new WeeklySalaryRecord(
+                1L,
+                LocalDate.of(2026, 11, 30),
+                LocalDate.of(2026, 12, 5),
+                BigDecimal.valueOf(6.0),
+                BigDecimal.valueOf(700.00)
+        );
+        weekly.setOvertime(BigDecimal.valueOf(350.00));
+        weekly.setBonus(BigDecimal.valueOf(200.00));
+        weekly.setAdvance(BigDecimal.valueOf(500.00));
+        weekly.setDeduction(BigDecimal.valueOf(100.00));
+        weekly.calculateSalary();
+
+        // 6 * 700 = 4200 + 350 + 200 - 500 - 100 = 4150
+        assertEquals(0, BigDecimal.valueOf(4200.00).compareTo(weekly.getShiftSalary()));
+        assertEquals(0, BigDecimal.valueOf(4150.00).compareTo(weekly.getFinalSalary()));
+        assertEquals(PaymentStatus.PENDING, weekly.getPaymentStatus());
     }
 }

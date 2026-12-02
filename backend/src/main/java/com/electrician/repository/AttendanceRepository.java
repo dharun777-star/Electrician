@@ -27,6 +27,8 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     List<Attendance> findByEmployeeIdOrderByAttendanceDateDesc(Long employeeId);
 
+    void deleteByEmployeeId(Long employeeId);
+
     long countByAttendanceDateAndStatus(LocalDate date, AttendanceStatus status);
 
     @Query("SELECT COALESCE(SUM(a.numberOfShifts), 0) FROM Attendance a WHERE a.attendanceDate = :date AND a.status IN ('PRESENT', 'HALF_DAY')")

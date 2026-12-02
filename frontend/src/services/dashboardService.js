@@ -6,5 +6,8 @@ export const dashboardService = {
 };
 
 export const locationService = {
-  getLocations: (params) => api.get('/locations', params)
+  getLocations: (params) => api.get('/locations', params),
+  trackByPhone: (phone) => api.get('/locations/track', { phone }),
+  publicCheckin: (data) => api.post('/locations/public-checkin', data),
+  getPublicWorkerInfo: (phone) => api.get('/locations/public-worker-info', { phone })
 };

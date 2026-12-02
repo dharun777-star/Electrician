@@ -3,6 +3,8 @@ package com.electrician.controller;
 import com.electrician.dto.SalaryCalculationRequest;
 import com.electrician.dto.SalaryRecordDto;
 import com.electrician.dto.SalaryUpdateRequest;
+import com.electrician.dto.WeeklyEmployeeSalaryDto;
+import com.electrician.dto.WeeklySalaryUpdateRequest;
 import com.electrician.exception.BadRequestException;
 import com.electrician.security.UserPrincipal;
 import com.electrician.service.SalaryService;
@@ -34,6 +36,22 @@ public class SalaryController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<SalaryRecordDto>> getSalaryRecords(@RequestParam(required = false) String month) {
         return ResponseEntity.ok(salaryService.getSalaryRecordsForMonth(month));
+    }
+
+    @GetMapping("/weekly")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<com.electrician.dto.WeeklySalarySummaryDto> getWeeklySalarySummary(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate startDate,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate endDate) {
+        return ResponseEntity.ok(salaryService.getWeeklySalarySummary(date, startDate, endDate));
+    }
+
+    @PutMapping("/weekly")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WeeklyEmployeeSalaryDto> updateWeeklySalary(
+            @Valid @RequestBody WeeklySalaryUpdateRequest request) {
+        return ResponseEntity.ok(salaryService.updateWeeklySalary(request));
     }
 
     @PutMapping("/{id}")

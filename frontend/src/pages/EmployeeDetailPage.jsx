@@ -39,24 +39,42 @@ export default function EmployeeDetailPage({ employeeId, onNavigate }) {
     const loadData = async () => {
       setLoading(true);
       try {
-        const [emp, att, logs, salaries, active] = await Promise.all([
-          employeeService.getById(employeeId),
-          attendanceService.getHistory({ employeeId }),
-          workLogService.getAll({ employeeId }),
-          salaryService.getMyHistory ? salaryService.getRecords() : Promise.resolve([]),
-          workLogService.getActiveSession(employeeId)
-        ]);
-
+        const emp = await employeeService.getById(employeeId);
         setEmployee(emp);
-        setAttendanceList(att || []);
-        setWorkLogs(logs || []);
-        setActiveSession(active);
 
-        // Filter salary records for this employee
-        const allSalaries = await salaryService.getRecords();
-        setSalaryRecords((allSalaries || []).filter(s => s.employeeId === Number(employeeId)));
+        // Fetch auxiliary data safely without blocking profile display
+        try {
+          const att = await attendanceService.getHistory({ employeeId });
+          setAttendanceList(Array.isArray(att) ? att : []);
+        } catch (e) {
+          console.warn('Attendance load fallback:', e);
+          setAttendanceList([]);
+        }
+
+        try {
+          const logs = await workLogService.getAll({ employeeId });
+          setWorkLogs(Array.isArray(logs) ? logs : []);
+        } catch (e) {
+          console.warn('Logs load fallback:', e);
+          setWorkLogs([]);
+        }
+
+        try {
+          const active = await workLogService.getActiveSession(employeeId);
+          setActiveSession(active || null);
+        } catch (e) {
+          setActiveSession(null);
+        }
+
+        try {
+          const allSalaries = await salaryService.getRecords();
+          setSalaryRecords((Array.isArray(allSalaries) ? allSalaries : []).filter(s => s.employeeId === Number(employeeId)));
+        } catch (e) {
+          setSalaryRecords([]);
+        }
       } catch (err) {
-        toast.error('Failed to load employee details.');
+        console.error('Failed to load employee profile:', err);
+        toast.error('Failed to load employee details: ' + (err.message || 'Unknown error'));
       } finally {
         setLoading(false);
       }

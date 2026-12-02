@@ -20,6 +20,16 @@ import { getTodayDateString, formatDateIndian, getDayName } from '../utils/dateU
 import { exportToCsv } from '../utils/exportUtils';
 import { useToast } from '../hooks/useToast';
 
+// Helper to reliably format string or LocalTime into "HH:mm" for HTML time inputs
+const toTimeInput = (val) => {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (s.length >= 5) {
+    return s.substring(0, 5); // ensures "HH:mm"
+  }
+  return s;
+};
+
 export default function AttendancePage() {
   const [selectedDate, setSelectedDate] = useState(getTodayDateString());
   const [attendanceRecords, setAttendanceRecords] = useState([]);
@@ -46,7 +56,21 @@ export default function AttendancePage() {
     setLoading(true);
     try {
       const data = await attendanceService.getByDate(date);
-      setAttendanceRecords(data || []);
+      // Normalize times so HTML <input type="time"> reads HH:mm cleanly,
+      // and ensure PRESENT / HALF_DAY rows always have appropriate default times if blank
+      const normalized = (data || []).map(r => {
+        const isOff = r.status === 'ABSENT' || r.status === 'LEAVE';
+        let sTime = isOff ? '' : (r.workStartTime ? toTimeInput(r.workStartTime) : (r.status === 'PRESENT' || r.status === 'HALF_DAY' ? '08:30' : ''));
+        let eTime = isOff ? '' : (r.workEndTime ? toTimeInput(r.workEndTime) : (r.status === 'PRESENT' ? '17:30' : r.status === 'HALF_DAY' ? '13:00' : ''));
+
+        return {
+          ...r,
+          workStartTime: sTime,
+          workEndTime: eTime,
+          numberOfShifts: r.numberOfShifts ?? (r.status === 'PRESENT' ? 1.0 : r.status === 'HALF_DAY' ? 0.5 : 0.0)
+        };
+      });
+      setAttendanceRecords(normalized);
     } catch (err) {
       toast.error('Failed to load attendance for selected date.');
     } finally {
@@ -93,17 +117,99 @@ export default function AttendancePage() {
     setSelectedDate(d.toISOString().split('T')[0]);
   };
 
+  // Helper to calculate hours between two "HH:mm" time strings
+  const getWorkHoursDisplay = (startTime, endTime) => {
+    if (!startTime || !endTime) return null;
+    try {
+      const [sh, sm] = startTime.split(':').map(Number);
+      const [eh, em] = endTime.split(':').map(Number);
+      if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return null;
+      let totalMins = (eh * 60 + em) - (sh * 60 + sm);
+      if (totalMins < 0) totalMins += 24 * 60; // handles overnight
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      return `${h}h ${m > 0 ? m + 'm' : ''}`;
+    } catch (e) {
+      return null;
+    }
+  };
+
   const handleStatusChange = (index, newStatus) => {
     const updated = [...attendanceRecords];
     let shifts = 1.0;
-    if (newStatus === 'HALF_DAY') shifts = 0.5;
-    else if (newStatus === 'ABSENT' || newStatus === 'LEAVE') shifts = 0.0;
+    let sTime = toTimeInput(updated[index].workStartTime);
+    let eTime = toTimeInput(updated[index].workEndTime);
+
+    if (newStatus === 'PRESENT') {
+      shifts = 1.0;
+      if (!sTime) sTime = '08:30';
+      if (!eTime || eTime === '13:00') eTime = '17:30';
+    } else if (newStatus === 'HALF_DAY') {
+      shifts = 0.5;
+      if (!sTime) sTime = '08:30';
+      if (!eTime || eTime === '17:30') eTime = '13:00';
+    } else if (newStatus === 'ABSENT' || newStatus === 'LEAVE') {
+      shifts = 0.0;
+      sTime = '';
+      eTime = '';
+    }
 
     updated[index] = {
       ...updated[index],
       status: newStatus,
-      numberOfShifts: shifts
+      numberOfShifts: shifts,
+      workStartTime: sTime,
+      workEndTime: eTime
     };
+    setAttendanceRecords(updated);
+  };
+
+  // Quick preset helper for a single employee row
+  const handleApplyPreset = (index, presetType) => {
+    const updated = [...attendanceRecords];
+    const currentStart = toTimeInput(updated[index].workStartTime) || '08:30';
+
+    if (presetType === 'FULL_DAY') {
+      updated[index] = {
+        ...updated[index],
+        status: 'PRESENT',
+        numberOfShifts: 1.0,
+        workStartTime: currentStart,
+        workEndTime: '17:30'
+      };
+    } else if (presetType === 'HALF_DAY_AM') {
+      updated[index] = {
+        ...updated[index],
+        status: 'HALF_DAY',
+        numberOfShifts: 0.5,
+        workStartTime: '08:30',
+        workEndTime: '13:00'
+      };
+    } else if (presetType === 'HALF_DAY_PM') {
+      updated[index] = {
+        ...updated[index],
+        status: 'HALF_DAY',
+        numberOfShifts: 0.5,
+        workStartTime: '13:00',
+        workEndTime: '17:30'
+      };
+    } else if (presetType === 'ABSENT') {
+      updated[index] = {
+        ...updated[index],
+        status: 'ABSENT',
+        numberOfShifts: 0.0,
+        workStartTime: '',
+        workEndTime: ''
+      };
+    } else if (presetType === 'LEAVE') {
+      updated[index] = {
+        ...updated[index],
+        status: 'LEAVE',
+        numberOfShifts: 0.0,
+        workStartTime: '',
+        workEndTime: ''
+      };
+    }
     setAttendanceRecords(updated);
   };
 
@@ -135,26 +241,65 @@ export default function AttendancePage() {
     setAttendanceRecords(updated);
   };
 
-  const handleMarkAllPresent = () => {
+  const handleMarkAllFullDay = () => {
     const updated = attendanceRecords.map(rec => ({
       ...rec,
       status: 'PRESENT',
-      numberOfShifts: rec.numberOfShifts > 0 ? rec.numberOfShifts : 1.0,
-      workStartTime: rec.workStartTime || '08:30',
-      workEndTime: rec.workEndTime || '17:30'
+      numberOfShifts: 1.0,
+      workStartTime: '08:30',
+      workEndTime: '17:30'
     }));
     setAttendanceRecords(updated);
-    toast.info('Marked all active crew as PRESENT with standard hours.');
+    toast.info('Marked all crew as PRESENT (Full Day: 08:30 AM – 05:30 PM).');
+  };
+
+  const handleMarkAllHalfDayAm = () => {
+    const updated = attendanceRecords.map(rec => ({
+      ...rec,
+      status: 'HALF_DAY',
+      numberOfShifts: 0.5,
+      workStartTime: '08:30',
+      workEndTime: '13:00'
+    }));
+    setAttendanceRecords(updated);
+    toast.info('Marked all crew as HALF DAY (Morning: 08:30 AM – 01:00 PM).');
   };
 
   const handleSaveBatch = async () => {
     setSaving(true);
     try {
+      // Clean and sanitize records: convert empty strings to null so Jackson deserializes properly
+      const sanitized = attendanceRecords.map(rec => {
+        const isAbsentOrLeave = rec.status === 'ABSENT' || rec.status === 'LEAVE';
+        const sTime = isAbsentOrLeave ? null : (rec.workStartTime ? toTimeInput(rec.workStartTime) : null);
+        let eTime = isAbsentOrLeave ? null : (rec.workEndTime ? toTimeInput(rec.workEndTime) : null);
+
+        // Ensure active PRESENT row always has end time
+        if (!isAbsentOrLeave && rec.status === 'PRESENT' && !eTime) {
+          eTime = '17:30';
+        } else if (!isAbsentOrLeave && rec.status === 'HALF_DAY' && !eTime) {
+          eTime = '13:00';
+        }
+
+        let shifts = typeof rec.numberOfShifts === 'number' ? rec.numberOfShifts : parseFloat(rec.numberOfShifts);
+        if (isNaN(shifts)) {
+          shifts = rec.status === 'PRESENT' ? 1.0 : (rec.status === 'HALF_DAY' ? 0.5 : 0.0);
+        }
+
+        return {
+          ...rec,
+          numberOfShifts: shifts,
+          workStartTime: sTime,
+          workEndTime: eTime,
+          notes: rec.notes ? rec.notes.trim() : ''
+        };
+      });
+
       await attendanceService.saveBulk({
         attendanceDate: selectedDate,
-        records: attendanceRecords
+        records: sanitized
       });
-      toast.success('Attendance saved successfully for ' + formatDateIndian(selectedDate));
+      toast.success('Attendance records & work hours saved successfully for ' + formatDateIndian(selectedDate));
       fetchDailyAttendance(selectedDate);
     } catch (err) {
       toast.error(err.message || 'Failed to save attendance records.');
@@ -179,23 +324,38 @@ export default function AttendancePage() {
   const handleExportCsv = () => {
     const isHistory = activeTab === 'history';
     const dataToExport = isHistory ? filteredHistory : attendanceRecords;
-    
-    const formatted = dataToExport.map(r => ({
-      'Company': businessTitle,
-      'Owner': ownerTitle,
-      'Date': formatDateIndian(r.attendanceDate),
-      'Day': r.dayOfWeek || getDayName(r.attendanceDate),
-      'Employee Code': r.employeeCode || `EMP${r.employeeId}`,
-      'Employee Name': r.employeeName,
-      'Phone': r.employeePhone || '',
-      'Status': r.status,
-      'Shifts Worked': r.numberOfShifts,
-      'Work Start Time': r.formattedWorkStartTime || r.workStartTime || '',
-      'Work End Time': r.formattedWorkEndTime || r.workEndTime || '',
-      'Notes': r.notes || ''
-    }));
 
-    exportToCsv(formatted, `${businessTitle.replace(/\s+/g, '_')}_Attendance_${selectedDate}.csv`);
+    const headers = [
+      'Company',
+      'Owner',
+      'Date',
+      'Day',
+      'Employee Code',
+      'Employee Name',
+      'Phone',
+      'Status',
+      'Shifts Worked',
+      'Work Start Time',
+      'Work End Time',
+      'Notes'
+    ];
+
+    const rows = dataToExport.map(r => [
+      businessTitle,
+      ownerTitle,
+      formatDateIndian(r.attendanceDate),
+      r.dayOfWeek || getDayName(r.attendanceDate),
+      r.employeeCode || `EMP${r.employeeId}`,
+      r.employeeName,
+      r.employeePhone || '',
+      r.status,
+      r.numberOfShifts,
+      r.formattedWorkStartTime || r.workStartTime || '',
+      r.formattedWorkEndTime || r.workEndTime || '',
+      r.notes || ''
+    ]);
+
+    exportToCsv(`${businessTitle.replace(/\s+/g, '_')}_Attendance_${selectedDate}`, headers, rows);
     toast.success('Attendance records exported to CSV.');
   };
 
@@ -325,17 +485,25 @@ export default function AttendancePage() {
                 </button>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ fontSize: '0.95rem', color: 'var(--text-main)', fontWeight: 700 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: '0.92rem', color: 'var(--text-main)', fontWeight: 700, marginRight: 6 }}>
                   {formatDateIndian(selectedDate)} ({getDayName(selectedDate)})
                 </div>
                 <button
-                  onClick={handleMarkAllPresent}
+                  onClick={handleMarkAllFullDay}
                   className="btn btn-secondary btn-sm"
-                  title="Mark all as PRESENT"
+                  title="Mark all as PRESENT (8:30 AM – 5:30 PM)"
                 >
-                  <Check size={16} color="var(--success)" />
-                  <span>Mark All Present</span>
+                  <Check size={15} color="var(--success)" />
+                  <span>All Full Day</span>
+                </button>
+                <button
+                  onClick={handleMarkAllHalfDayAm}
+                  className="btn btn-secondary btn-sm"
+                  title="Mark all as HALF DAY (8:30 AM – 1:00 PM)"
+                >
+                  <Clock size={15} color="var(--warning)" />
+                  <span>All Half Day</span>
                 </button>
                 <button
                   onClick={handleSaveBatch}
@@ -370,103 +538,178 @@ export default function AttendancePage() {
                   <tr>
                     <th>Emp Code</th>
                     <th>Employee Name</th>
-                    <th>Phone</th>
-                    <th style={{ width: 150 }}>Status</th>
-                    <th style={{ width: 100 }}>Shifts</th>
+                    <th style={{ width: 160 }}>Category / Status</th>
+                    <th style={{ width: 85 }}>Shifts</th>
                     <th style={{ width: 110 }}>Start Time</th>
                     <th style={{ width: 110 }}>End Time</th>
+                    <th style={{ width: 100 }}>Duration</th>
+                    <th>Quick Presets</th>
                     <th>Job Site Notes</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                      <td colSpan={9} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                         Loading attendance records...
                       </td>
                     </tr>
                   ) : attendanceRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                      <td colSpan={9} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                         No active employees found.
                       </td>
                     </tr>
                   ) : (
-                    attendanceRecords.map((record, index) => (
-                      <tr key={record.employeeId || index}>
-                        <td>
-                          <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                            {record.employeeCode || `EMP${record.employeeId}`}
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                            {record.employeeName}
-                          </div>
-                        </td>
-                        <td>
-                          <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                            {record.employeePhone || '—'}
-                          </span>
-                        </td>
-                        <td>
-                          <select
-                            className="form-select form-select-sm"
-                            value={record.status || 'PRESENT'}
-                            onChange={(e) => handleStatusChange(index, e.target.value)}
-                            style={{
-                              fontWeight: 700,
-                              borderColor: record.status === 'PRESENT' ? 'var(--success)' :
-                                           record.status === 'HALF_DAY' ? 'var(--warning)' :
-                                           record.status === 'ABSENT' ? 'var(--danger)' : 'var(--accent-blue)'
-                            }}
-                          >
-                            <option value="PRESENT">PRESENT (Full)</option>
-                            <option value="HALF_DAY">HALF DAY (0.5)</option>
-                            <option value="ABSENT">ABSENT (0.0)</option>
-                            <option value="LEAVE">LEAVE (0.0)</option>
-                          </select>
-                        </td>
-                        <td>
-                          <input
-                            type="number"
-                            step="0.5"
-                            min="0"
-                            className="form-input form-input-sm"
-                            value={record.numberOfShifts ?? 1.0}
-                            onChange={(e) => handleShiftChange(index, e.target.value)}
-                            style={{ width: 70, textAlign: 'center', fontWeight: 700 }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="time"
-                            className="form-input form-input-sm"
-                            value={record.workStartTime || ''}
-                            onChange={(e) => handleTimeChange(index, 'workStartTime', e.target.value)}
-                            style={{ width: 105, fontSize: '0.8rem' }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="time"
-                            className="form-input form-input-sm"
-                            value={record.workEndTime || ''}
-                            onChange={(e) => handleTimeChange(index, 'workEndTime', e.target.value)}
-                            style={{ width: 105, fontSize: '0.8rem' }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="text"
-                            className="form-input form-input-sm"
-                            placeholder="Site notes (optional)..."
-                            value={record.notes || ''}
-                            onChange={(e) => handleNotesChange(index, e.target.value)}
-                          />
-                        </td>
-                      </tr>
-                    ))
+                    attendanceRecords.map((record, index) => {
+                      const isOff = record.status === 'ABSENT' || record.status === 'LEAVE';
+                      const hours = !isOff ? getWorkHoursDisplay(record.workStartTime, record.workEndTime) : null;
+
+                      return (
+                        <tr key={record.employeeId || index}>
+                          <td>
+                            <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                              {record.employeeCode || `EMP${record.employeeId}`}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                              {record.employeeName}
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              {record.employeePhone || '—'}
+                            </div>
+                          </td>
+                          <td>
+                            <select
+                              className="form-select form-select-sm"
+                              value={record.status || 'PRESENT'}
+                              onChange={(e) => handleStatusChange(index, e.target.value)}
+                              style={{
+                                fontWeight: 700,
+                                borderColor: record.status === 'PRESENT' ? 'var(--success)' :
+                                             record.status === 'HALF_DAY' ? 'var(--warning)' :
+                                             record.status === 'ABSENT' ? 'var(--danger)' : 'var(--accent-blue)'
+                              }}
+                            >
+                              <option value="PRESENT">PRESENT (Full Day)</option>
+                              <option value="HALF_DAY">HALF DAY (0.5)</option>
+                              <option value="ABSENT">ABSENT (0.0)</option>
+                              <option value="LEAVE">LEAVE (0.0)</option>
+                            </select>
+                          </td>
+                          <td>
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="0"
+                              className="form-input form-input-sm"
+                              value={record.numberOfShifts ?? (record.status === 'PRESENT' ? 1.0 : record.status === 'HALF_DAY' ? 0.5 : 0.0)}
+                              onChange={(e) => handleShiftChange(index, e.target.value)}
+                              style={{ width: 65, textAlign: 'center', fontWeight: 700 }}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="time"
+                              step="60"
+                              className="form-input form-input-sm"
+                              disabled={isOff}
+                              placeholder={isOff ? '—' : '08:30'}
+                              value={isOff ? '' : toTimeInput(record.workStartTime)}
+                              onChange={(e) => handleTimeChange(index, 'workStartTime', e.target.value)}
+                              style={{
+                                width: 105,
+                                fontSize: '0.82rem',
+                                fontWeight: 600,
+                                opacity: isOff ? 0.4 : 1,
+                                cursor: isOff ? 'not-allowed' : 'auto'
+                              }}
+                              title={isOff ? 'Times not applicable for Absent/Leave' : 'Work Start Time'}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="time"
+                              step="60"
+                              className="form-input form-input-sm"
+                              disabled={isOff}
+                              placeholder={isOff ? '—' : '17:30'}
+                              value={isOff ? '' : toTimeInput(record.workEndTime)}
+                              onChange={(e) => handleTimeChange(index, 'workEndTime', e.target.value)}
+                              style={{
+                                width: 105,
+                                fontSize: '0.82rem',
+                                fontWeight: 600,
+                                opacity: isOff ? 0.4 : 1,
+                                cursor: isOff ? 'not-allowed' : 'auto'
+                              }}
+                              title={isOff ? 'Times not applicable for Absent/Leave' : 'Work End Time'}
+                            />
+                          </td>
+                          <td>
+                            {isOff ? (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>Off</span>
+                            ) : hours ? (
+                              <span style={{
+                                display: 'inline-block',
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                background: 'rgba(16, 185, 129, 0.15)',
+                                color: 'var(--success)',
+                                fontWeight: 700,
+                                fontSize: '0.75rem'
+                              }}>
+                                {hours}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Not set</span>
+                            )}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleApplyPreset(index, 'FULL_DAY')}
+                                className="btn btn-secondary btn-sm"
+                                style={{ padding: '2px 6px', fontSize: '0.72rem', height: 24 }}
+                                title="Full Day: 8:30 AM to 5:30 PM (1.0 Shift)"
+                              >
+                                Full (8:30-5:30)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleApplyPreset(index, 'HALF_DAY_AM')}
+                                className="btn btn-secondary btn-sm"
+                                style={{ padding: '2px 6px', fontSize: '0.72rem', height: 24 }}
+                                title="Half Day Morning: 8:30 AM to 1:00 PM (0.5 Shift)"
+                              >
+                                Half AM (8:30-1:00)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleApplyPreset(index, 'HALF_DAY_PM')}
+                                className="btn btn-secondary btn-sm"
+                                style={{ padding: '2px 6px', fontSize: '0.72rem', height: 24 }}
+                                title="Half Day Afternoon: 1:00 PM to 5:30 PM (0.5 Shift)"
+                              >
+                                Half PM (1:00-5:30)
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              className="form-input form-input-sm"
+                              placeholder="Site notes..."
+                              value={record.notes || ''}
+                              onChange={(e) => handleNotesChange(index, e.target.value)}
+                              style={{ minWidth: 130 }}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -751,13 +994,13 @@ export default function AttendancePage() {
                           </span>
                         </td>
                         <td>
-                          <span style={{ color: rec.formattedWorkStartTime || rec.workStartTime ? 'var(--success)' : 'var(--text-dim)', fontWeight: 600 }}>
-                            {rec.formattedWorkStartTime || rec.workStartTime || '—'}
+                          <span style={{ color: (rec.status !== 'ABSENT' && rec.status !== 'LEAVE' && (rec.formattedWorkStartTime || rec.workStartTime)) ? 'var(--success)' : 'var(--text-dim)', fontWeight: 600 }}>
+                            {(rec.status === 'ABSENT' || rec.status === 'LEAVE') ? '—' : (rec.formattedWorkStartTime || rec.workStartTime || '—')}
                           </span>
                         </td>
                         <td>
-                          <span style={{ color: rec.formattedWorkEndTime || rec.workEndTime ? 'var(--accent-blue)' : 'var(--text-dim)', fontWeight: 600 }}>
-                            {rec.formattedWorkEndTime || rec.workEndTime || '—'}
+                          <span style={{ color: (rec.status !== 'ABSENT' && rec.status !== 'LEAVE' && (rec.formattedWorkEndTime || rec.workEndTime)) ? 'var(--accent-blue)' : 'var(--text-dim)', fontWeight: 600 }}>
+                            {(rec.status === 'ABSENT' || rec.status === 'LEAVE') ? '—' : (rec.formattedWorkEndTime || rec.workEndTime || '—')}
                           </span>
                         </td>
                         <td>

@@ -20,6 +20,8 @@ public interface SalaryRecordRepository extends JpaRepository<SalaryRecord, Long
 
     List<SalaryRecord> findByEmployeeIdOrderBySalaryMonthDesc(Long employeeId);
 
+    void deleteByEmployeeId(Long employeeId);
+
     @Query("SELECT COALESCE(SUM(s.finalSalary), 0) FROM SalaryRecord s WHERE s.salaryMonth = :month")
     BigDecimal sumFinalSalaryByMonth(@Param("month") String month);
 

@@ -54,8 +54,14 @@ public class EmployeeController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> deactivateEmployee(@PathVariable Long id) {
-        employeeService.deactivateEmployee(id);
+    public ResponseEntity<Void> deactivateEmployee(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean permanent) {
+        if (permanent) {
+            employeeService.deleteEmployeePermanently(id);
+        } else {
+            employeeService.deactivateEmployee(id);
+        }
         return ResponseEntity.noContent().build();
     }
 

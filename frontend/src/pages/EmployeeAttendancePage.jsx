@@ -71,32 +71,47 @@ export default function EmployeeAttendancePage() {
               <tr>
                 <th>Date</th>
                 <th>Status</th>
-                <th>Shifts Worked</th>
+                <th>Shifts</th>
+                <th>Start Time</th>
+                <th>End Time</th>
                 <th>Site Notes</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                     Loading your attendance...
                   </td>
                 </tr>
               ) : attendanceList.length === 0 ? (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                     No attendance records logged yet.
                   </td>
                 </tr>
               ) : (
-                attendanceList.map(a => (
-                  <tr key={a.id || a.attendanceDate}>
-                    <td style={{ fontWeight: 600 }}>{formatDateIndian(a.attendanceDate)}</td>
-                    <td><StatusBadge status={a.status} /></td>
-                    <td style={{ fontWeight: 800, color: 'var(--text-primary)' }}>{a.numberOfShifts}</td>
-                    <td style={{ fontSize: '0.85rem', color: 'var(--text-dim)' }}>{a.notes || '-'}</td>
-                  </tr>
-                ))
+                attendanceList.map(a => {
+                  const isOff = a.status === 'ABSENT' || a.status === 'LEAVE';
+                  return (
+                    <tr key={a.id || a.attendanceDate}>
+                      <td style={{ fontWeight: 600 }}>{formatDateIndian(a.attendanceDate)}</td>
+                      <td><StatusBadge status={a.status} /></td>
+                      <td style={{ fontWeight: 800, color: 'var(--text-primary)' }}>{a.numberOfShifts}</td>
+                      <td>
+                        <span style={{ color: !isOff && (a.formattedWorkStartTime || a.workStartTime) ? 'var(--success)' : 'var(--text-dim)', fontWeight: 600 }}>
+                          {isOff ? '—' : (a.formattedWorkStartTime || a.workStartTime || '—')}
+                        </span>
+                      </td>
+                      <td>
+                        <span style={{ color: !isOff && (a.formattedWorkEndTime || a.workEndTime) ? 'var(--accent-blue)' : 'var(--text-dim)', fontWeight: 600 }}>
+                          {isOff ? '—' : (a.formattedWorkEndTime || a.workEndTime || '—')}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: '0.85rem', color: 'var(--text-dim)' }}>{a.notes || '—'}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

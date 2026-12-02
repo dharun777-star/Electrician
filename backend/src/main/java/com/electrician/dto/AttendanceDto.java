@@ -32,8 +32,14 @@ public class AttendanceDto {
     @PositiveOrZero(message = "Number of shifts cannot be negative")
     private BigDecimal numberOfShifts;
 
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = FlexibleLocalTimeDeserializer.class)
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING, pattern = "HH:mm")
     private LocalTime workStartTime;
+
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = FlexibleLocalTimeDeserializer.class)
+    @com.fasterxml.jackson.annotation.JsonFormat(shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING, pattern = "HH:mm")
     private LocalTime workEndTime;
+
     private String formattedWorkStartTime;
     private String formattedWorkEndTime;
 
@@ -42,6 +48,31 @@ public class AttendanceDto {
     private LocalDateTime updatedAt;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("hh:mm a");
+
+    public static class FlexibleLocalTimeDeserializer extends com.fasterxml.jackson.databind.JsonDeserializer<LocalTime> {
+        private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+        private static final DateTimeFormatter HH_MM_SS = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+        @Override
+        public LocalTime deserialize(com.fasterxml.jackson.core.JsonParser p, com.fasterxml.jackson.databind.DeserializationContext ctxt)
+                throws java.io.IOException {
+            String value = p.getText();
+            if (value == null || value.trim().isEmpty() || "null".equalsIgnoreCase(value.trim())) {
+                return null;
+            }
+            value = value.trim();
+            try {
+                if (value.length() == 5) {
+                    return LocalTime.parse(value, HH_MM);
+                } else if (value.length() == 8) {
+                    return LocalTime.parse(value, HH_MM_SS);
+                }
+                return LocalTime.parse(value);
+            } catch (Exception e) {
+                return null;
+            }
+        }
+    }
 
     public AttendanceDto() {
     }

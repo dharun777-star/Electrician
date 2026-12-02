@@ -12,4 +12,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByUsername(String username);
     Optional<User> findByEmployeeId(Long employeeId);
     Optional<User> findFirstByEmployeeId(Long employeeId);
+    void deleteByEmployeeId(Long employeeId);
 }

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Zap, Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Zap, Lock, User, ArrowRight, ShieldCheck, Play } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { useBusinessProfile } from '../hooks/useBusinessProfile';
 
-export default function LoginPage() {
+export default function LoginPage({ onWatchIntro }) {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin123');
   const [loading, setLoading] = useState(false);
@@ -180,7 +180,7 @@ export default function LoginPage() {
             type="button"
             className="btn btn-secondary btn-sm btn-full"
             onClick={handleQuickAdmin}
-            style={{ padding: '10px 14px' }}
+            style={{ padding: '10px 14px', marginBottom: 12 }}
           >
             <ShieldCheck size={16} color="var(--primary)" />
             <div style={{ textAlign: 'left', flex: 1 }}>
@@ -190,6 +190,18 @@ export default function LoginPage() {
               <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>admin / admin123 • Full Control</span>
             </div>
           </button>
+
+          {onWatchIntro && (
+            <button
+              type="button"
+              className="btn-watch-intro"
+              onClick={onWatchIntro}
+              style={{ width: '100%', justifyContent: 'center', padding: '10px 14px' }}
+            >
+              <Play size={16} fill="#FBBF24" />
+              <span>🎬 Watch Intro Video (Our Tools & Work)</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

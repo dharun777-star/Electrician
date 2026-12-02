@@ -12,7 +12,10 @@ import {
   Edit2,
   Trash2,
   Briefcase,
-  AlertCircle
+  AlertCircle,
+  Search,
+  Compass,
+  Check
 } from 'lucide-react';
 import { workLogService } from '../services/workLogService';
 import { employeeService } from '../services/employeeService';
@@ -20,6 +23,17 @@ import StatusBadge from '../components/StatusBadge';
 import Modal from '../components/Modal';
 import { formatDateIndian, formatTime12h, getTodayDateString } from '../utils/dateUtils';
 import { useToast } from '../hooks/useToast';
+
+// Popular local electrical job site presets (Karur & nearby Tamil Nadu)
+const SITE_PRESETS = [
+  { name: 'Karur Town / Bus Stand Site', lat: 10.96010, lng: 78.07660 },
+  { name: 'Thanthonimalai Site', lat: 10.94120, lng: 78.08150 },
+  { name: 'Vengamedu Substation', lat: 10.97660, lng: 78.06950 },
+  { name: 'Pasupathipalayam Commercial', lat: 10.95580, lng: 78.09120 },
+  { name: 'Kulithalai Site', lat: 10.93170, lng: 78.41480 },
+  { name: 'Puliyur Industrial Site', lat: 10.97740, lng: 78.18150 },
+  { name: 'Aravakurichi Substation', lat: 10.77450, lng: 77.91630 }
+];
 
 export default function WorkLogsPage({ onNavigate }) {
   const [workLogs, setWorkLogs] = useState([]);
@@ -36,14 +50,20 @@ export default function WorkLogsPage({ onNavigate }) {
   const [formData, setFormData] = useState({
     employeeId: '',
     workDate: getTodayDateString(),
-    startTime: '09:00',
-    endTime: '18:00',
+    startTime: '08:30',
+    endTime: '17:30',
     status: 'COMPLETED',
     notes: '',
     startLatitude: '',
     startLongitude: '',
     syncAttendance: true
   });
+
+  // Modal Site Search & GPS states
+  const [siteSearch, setSiteSearch] = useState('');
+  const [siteSearchResults, setSiteSearchResults] = useState([]);
+  const [siteSearching, setSiteSearching] = useState(false);
+  const [gpsAccuracyInfo, setGpsAccuracyInfo] = useState(null);
 
   const toast = useToast();
 
@@ -76,15 +96,18 @@ export default function WorkLogsPage({ onNavigate }) {
 
   const handleOpenAddModal = () => {
     setEditingLog(null);
+    setSiteSearch('');
+    setSiteSearchResults([]);
+    setGpsAccuracyInfo(null);
     setFormData({
       employeeId: employees.length > 0 ? employees[0].id : '',
       workDate: getTodayDateString(),
-      startTime: '09:00',
-      endTime: '18:00',
+      startTime: '08:30',
+      endTime: '17:30',
       status: 'COMPLETED',
       notes: '',
-      startLatitude: '11.0168',
-      startLongitude: '76.9558',
+      startLatitude: '',
+      startLongitude: '',
       syncAttendance: true
     });
     setModalOpen(true);
@@ -92,9 +115,12 @@ export default function WorkLogsPage({ onNavigate }) {
 
   const handleOpenEditModal = (log) => {
     setEditingLog(log);
-    
+    setSiteSearch('');
+    setSiteSearchResults([]);
+    setGpsAccuracyInfo(null);
+
     // Extract HH:mm from ISO start and end time
-    let sTime = '09:00';
+    let sTime = '08:30';
     if (log.startTime) {
       const d = new Date(log.startTime);
       sTime = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -112,11 +138,74 @@ export default function WorkLogsPage({ onNavigate }) {
       endTime: eTime,
       status: log.status || 'COMPLETED',
       notes: log.notes || '',
-      startLatitude: log.startLatitude || '',
-      startLongitude: log.startLongitude || '',
-      syncAttendance: false
+      startLatitude: log.startLatitude ? String(log.startLatitude) : '',
+      startLongitude: log.startLongitude ? String(log.startLongitude) : '',
+      syncAttendance: true
     });
     setModalOpen(true);
+  };
+
+  // Search address via Nominatim OpenStreetMap
+  const handleSearchSitePlaces = async () => {
+    if (!siteSearch.trim()) return;
+    setSiteSearching(true);
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(siteSearch.trim())}&limit=5&countrycodes=in`);
+      const data = await res.json();
+      setSiteSearchResults(Array.isArray(data) ? data : []);
+      if (!data || data.length === 0) {
+        toast.info('No places found. Try adding city name, e.g. "Gandhipuram Coimbatore".');
+      }
+    } catch (err) {
+      toast.error('Search failed. Check your network.');
+    } finally {
+      setSiteSearching(false);
+    }
+  };
+
+  const handlePickSiteResult = (item) => {
+    const lat = parseFloat(item.lat);
+    const lng = parseFloat(item.lon);
+    const shortName = item.display_name.split(',').slice(0, 2).join(',').trim();
+    setFormData(prev => ({
+      ...prev,
+      startLatitude: lat.toFixed(5),
+      startLongitude: lng.toFixed(5),
+      notes: prev.notes ? `${prev.notes} (${shortName})` : shortName
+    }));
+    setSiteSearchResults([]);
+    setSiteSearch('');
+    toast.success(`Site coordinates set: ${shortName}`);
+  };
+
+  const handleUseCurrentGps = () => {
+    if (!navigator.geolocation) {
+      toast.error('Geolocation not supported by this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const acc = Math.round(pos.coords.accuracy);
+        setFormData(prev => ({
+          ...prev,
+          startLatitude: lat.toFixed(5),
+          startLongitude: lng.toFixed(5)
+        }));
+        if (acc > 1000) {
+          setGpsAccuracyInfo(`Wi-Fi ISP Gateway (~${Math.round(acc / 1000)}km accuracy). May route to regional district hub.`);
+          toast.warning(`Note: Wi-Fi location detected (±${Math.round(acc / 1000)}km). In India, broadband ISP gateways often route through nearby districts. You can pick an exact site preset or search by address.`);
+        } else {
+          setGpsAccuracyInfo(`GPS accuracy ±${acc}m`);
+          toast.success(`Device GPS captured: ±${acc}m`);
+        }
+      },
+      (err) => {
+        toast.error('Could not get device GPS. Please check location permissions.');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   };
 
   const handleDeleteLog = async (id, empName) => {
@@ -438,6 +527,48 @@ export default function WorkLogsPage({ onNavigate }) {
             </div>
           </div>
 
+          {/* Quick Shift Timings Presets */}
+          <div className="form-group">
+            <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>Shift Timings Preset</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>1-Click Auto-fill</span>
+            </label>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setFormData({ ...formData, startTime: '08:30', endTime: '17:30', status: 'COMPLETED' })}
+                style={{ fontSize: '0.76rem', padding: '4px 10px' }}
+              >
+                ⚡ Full Day (08:30–17:30)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setFormData({ ...formData, startTime: '08:30', endTime: '13:00', status: 'COMPLETED' })}
+                style={{ fontSize: '0.76rem', padding: '4px 10px' }}
+              >
+                🌅 Morning (08:30–13:00)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setFormData({ ...formData, startTime: '13:00', endTime: '17:30', status: 'COMPLETED' })}
+                style={{ fontSize: '0.76rem', padding: '4px 10px' }}
+              >
+                🌇 Afternoon (13:00–17:30)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setFormData({ ...formData, startTime: '09:00', endTime: '18:00', status: 'COMPLETED' })}
+                style={{ fontSize: '0.76rem', padding: '4px 10px' }}
+              >
+                🏢 General (09:00–18:00)
+              </button>
+            </div>
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
               <label className="form-label">Start Time *</label>
@@ -461,6 +592,163 @@ export default function WorkLogsPage({ onNavigate }) {
             </div>
           </div>
 
+          {/* Job Site & Location Selection Section */}
+          <div style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 'var(--radius-md)',
+            padding: '14px 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.9rem', color: 'var(--primary)' }}>
+              <MapPin size={16} />
+              <span>Job Site & GPS Location (Admin Pinning)</span>
+            </div>
+
+            {/* Site Preset selector */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Common Electrical Site Preset</label>
+              <select
+                className="form-select"
+                onChange={(e) => {
+                  const preset = SITE_PRESETS.find(p => p.name === e.target.value);
+                  if (preset) {
+                    setFormData(prev => ({
+                      ...prev,
+                      startLatitude: preset.lat.toString(),
+                      startLongitude: preset.lng.toString(),
+                      notes: prev.notes ? `${preset.name} - ${prev.notes}` : preset.name
+                    }));
+                    toast.success(`Selected site: ${preset.name}`);
+                  }
+                }}
+              >
+                <option value="">-- Choose Common Site Preset --</option>
+                {SITE_PRESETS.map(p => (
+                  <option key={p.name} value={p.name}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Search address via OpenStreetMap Nominatim */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Or Search Landmark / Street / Town</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Gandhipuram, RS Puram, Hopes College, Pollachi..."
+                  value={siteSearch}
+                  onChange={(e) => setSiteSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSearchSitePlaces();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleSearchSitePlaces}
+                  disabled={siteSearching}
+                >
+                  <Search size={14} />
+                  <span>{siteSearching ? 'Searching...' : 'Search'}</span>
+                </button>
+              </div>
+
+              {/* Search dropdown results */}
+              {siteSearchResults.length > 0 && (
+                <div style={{
+                  marginTop: 6,
+                  maxHeight: 160,
+                  overflowY: 'auto',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-main)'
+                }}>
+                  {siteSearchResults.map((item, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => handlePickSiteResult(item)}
+                      style={{
+                        padding: '8px 10px',
+                        cursor: 'pointer',
+                        borderBottom: '1px solid var(--border-color)',
+                        fontSize: '0.82rem',
+                        transition: 'background 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(245, 158, 11, 0.1)'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                        📍 {item.display_name.split(',')[0]}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {item.display_name}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Device GPS and coordinates */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleUseCurrentGps}
+                  style={{ fontSize: '0.78rem' }}
+                >
+                  <Compass size={14} color="var(--primary)" />
+                  <span>Use My Current Device GPS</span>
+                </button>
+
+                {gpsAccuracyInfo && (
+                  <span style={{
+                    fontSize: '0.76rem',
+                    color: gpsAccuracyInfo.includes('Wi-Fi') ? '#f59e0b' : '#10b981',
+                    background: gpsAccuracyInfo.includes('Wi-Fi') ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                    padding: '3px 8px',
+                    borderRadius: 'var(--radius-sm)'
+                  }}>
+                    {gpsAccuracyInfo}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.78rem' }}>Latitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="form-input"
+                    placeholder="e.g. 11.0168"
+                    value={formData.startLatitude}
+                    onChange={(e) => setFormData({ ...formData, startLatitude: e.target.value })}
+                  />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.78rem' }}>Longitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    className="form-input"
+                    placeholder="e.g. 76.9558"
+                    value={formData.startLongitude}
+                    onChange={(e) => setFormData({ ...formData, startLongitude: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div className="form-group">
             <label className="form-label">Job Site & Work Notes *</label>
             <textarea
@@ -473,54 +761,26 @@ export default function WorkLogsPage({ onNavigate }) {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div className="form-group">
-              <label className="form-label">Latitude (Optional)</label>
-              <input
-                type="number"
-                step="any"
-                className="form-input"
-                placeholder="e.g. 11.0168"
-                value={formData.startLatitude}
-                onChange={(e) => setFormData({ ...formData, startLatitude: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Longitude (Optional)</label>
-              <input
-                type="number"
-                step="any"
-                className="form-input"
-                placeholder="e.g. 76.9558"
-                value={formData.startLongitude}
-                onChange={(e) => setFormData({ ...formData, startLongitude: e.target.value })}
-              />
-            </div>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '10px 12px',
+            background: 'rgba(245, 158, 11, 0.1)',
+            borderRadius: 'var(--radius-sm)',
+            marginBottom: 16
+          }}>
+            <input
+              type="checkbox"
+              id="sync-att-check"
+              checked={formData.syncAttendance}
+              onChange={(e) => setFormData({ ...formData, syncAttendance: e.target.checked })}
+              style={{ width: 16, height: 16, accentColor: 'var(--primary)' }}
+            />
+            <label htmlFor="sync-att-check" style={{ fontSize: '0.84rem', color: 'var(--text-main)', cursor: 'pointer' }}>
+              Sync Attendance record (mark <strong>PRESENT</strong> and update Start/End work hours for this date)
+            </label>
           </div>
-
-          {!editingLog && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 12px',
-              background: 'rgba(245, 158, 11, 0.1)',
-              borderRadius: 'var(--radius-sm)',
-              marginBottom: 16
-            }}>
-              <input
-                type="checkbox"
-                id="sync-att-check"
-                checked={formData.syncAttendance}
-                onChange={(e) => setFormData({ ...formData, syncAttendance: e.target.checked })}
-                style={{ width: 16, height: 16, accentColor: 'var(--primary)' }}
-              />
-              <label htmlFor="sync-att-check" style={{ fontSize: '0.84rem', color: 'var(--text-main)', cursor: 'pointer' }}>
-                Auto-mark Attendance as <strong>PRESENT</strong> for this date
-              </label>
-            </div>
-          )}
 
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
             <button

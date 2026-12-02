@@ -16,13 +16,11 @@ export async function request(endpoint, options = {}) {
   try {
     const response = await fetch(`${BASE_URL}${endpoint}`, config);
 
-    // Handle 401 Unauthorized
-    if (response.status === 401) {
+    // Handle 401 Unauthorized (ignore failed login attempts so login page shows error toast)
+    if (response.status === 401 && !endpoint.startsWith('/auth/login')) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/';
-      }
+      window.dispatchEvent(new Event('auth:expired'));
       throw new Error('Session expired or unauthorized. Please log in again.');
     }
 
@@ -30,10 +28,18 @@ export async function request(endpoint, options = {}) {
       return null;
     }
 
-    const data = await response.json();
+    const text = await response.text();
+    let data = null;
+    if (text && text.trim().length > 0) {
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        data = text;
+      }
+    }
 
     if (!response.ok) {
-      const errorMsg = data.message || data.error || 'Something went wrong';
+      const errorMsg = (data && (data.message || data.error)) || 'Something went wrong';
       throw new Error(errorMsg);
     }
 

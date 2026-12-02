@@ -9,8 +9,12 @@ import com.electrician.entity.User;
 import com.electrician.exception.BadRequestException;
 import com.electrician.exception.DuplicateResourceException;
 import com.electrician.exception.ResourceNotFoundException;
+import com.electrician.repository.AttendanceRepository;
 import com.electrician.repository.EmployeeRepository;
+import com.electrician.repository.SalaryRecordRepository;
 import com.electrician.repository.UserRepository;
+import com.electrician.repository.WeeklySalaryRecordRepository;
+import com.electrician.repository.WorkLogRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,13 +28,25 @@ public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final UserRepository userRepository;
+    private final AttendanceRepository attendanceRepository;
+    private final WorkLogRepository workLogRepository;
+    private final SalaryRecordRepository salaryRecordRepository;
+    private final WeeklySalaryRecordRepository weeklySalaryRecordRepository;
     private final PasswordEncoder passwordEncoder;
 
     public EmployeeService(EmployeeRepository employeeRepository,
                            UserRepository userRepository,
+                           AttendanceRepository attendanceRepository,
+                           WorkLogRepository workLogRepository,
+                           SalaryRecordRepository salaryRecordRepository,
+                           WeeklySalaryRecordRepository weeklySalaryRecordRepository,
                            PasswordEncoder passwordEncoder) {
         this.employeeRepository = employeeRepository;
         this.userRepository = userRepository;
+        this.attendanceRepository = attendanceRepository;
+        this.workLogRepository = workLogRepository;
+        this.salaryRecordRepository = salaryRecordRepository;
+        this.weeklySalaryRecordRepository = weeklySalaryRecordRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -119,6 +135,17 @@ public class EmployeeService {
             throw new BadRequestException("Salary per shift cannot be negative");
         }
 
+        // Allow Admin to change Employee Code
+        if (StringUtils.hasText(dto.getEmployeeCode())) {
+            String newCode = dto.getEmployeeCode().trim().toUpperCase();
+            if (!newCode.equalsIgnoreCase(employee.getEmployeeCode())) {
+                if (employeeRepository.existsByEmployeeCode(newCode)) {
+                    throw new DuplicateResourceException("Employee code already in use: " + newCode);
+                }
+                employee.setEmployeeCode(newCode);
+            }
+        }
+
         employee.setName(dto.getName().trim());
         employee.setPhone(dto.getPhone().trim());
         employee.setEmail(dto.getEmail() != null ? dto.getEmail().trim() : null);
@@ -161,6 +188,19 @@ public class EmployeeService {
             user.setActive(false);
             userRepository.save(user);
         });
+    }
+
+    @Transactional
+    public void deleteEmployeePermanently(Long id) {
+        if (!employeeRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Employee not found with id: " + id);
+        }
+        attendanceRepository.deleteByEmployeeId(id);
+        workLogRepository.deleteByEmployeeId(id);
+        salaryRecordRepository.deleteByEmployeeId(id);
+        weeklySalaryRecordRepository.deleteByEmployeeId(id);
+        userRepository.deleteByEmployeeId(id);
+        employeeRepository.deleteById(id);
     }
 
     @Transactional
