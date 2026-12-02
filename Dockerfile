@@ -5,7 +5,7 @@ FROM node:20-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm install --no-audit --no-fund
 
 COPY frontend/ ./
 RUN npm run build
@@ -19,15 +19,16 @@ WORKDIR /app/backend
 COPY backend/pom.xml ./
 COPY backend/src ./src
 
-# Copy built frontend static assets into Spring Boot resources
+# Replace embedded static assets with freshly built frontend dist
+RUN rm -rf ./src/main/resources/static/*
 COPY --from=frontend-builder /app/frontend/dist ./src/main/resources/static
 
 # Build standalone production executable JAR with memory limit for cloud builders
 ENV MAVEN_OPTS="-Xmx512m -XX:+TieredCompilation -XX:TieredStopAtLevel=1"
-RUN mvn clean package -DskipTests
+RUN mvn -B --no-transfer-progress clean package -DskipTests
 
 # -------------------------------------------------------------
-# Stage 3: Production Runtime
+# Stage 3: Production Runtime (Optimized for Render Free Tier 512MB RAM)
 # -------------------------------------------------------------
 FROM eclipse-temurin:21-jre-jammy AS runner
 WORKDIR /app
@@ -41,7 +42,7 @@ USER appuser
 
 ENV PORT=8080
 ENV TZ=Asia/Kolkata
-ENV JAVA_OPTS="-Xms128m -Xmx384m -XX:+UseG1GC"
+ENV JAVA_OPTS="-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
 
 EXPOSE 8080
 

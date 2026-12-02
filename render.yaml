@@ -1,18 +1,23 @@
+databases:
+  - name: electrician-db
+    databaseName: electrician_db
+    plan: free
+    region: singapore
+
 services:
   - type: web
     name: electrician-management-portal
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile
     plan: free
     region: singapore # Closest to India for optimal latency
+    healthCheckPath: /api/business-profile
     envVars:
       - key: TZ
         value: Asia/Kolkata
       - key: JWT_SECRET
         generateValue: true
       - key: DATABASE_URL
-        sync: false
-      - key: DATABASE_USERNAME
-        sync: false
-      - key: DATABASE_PASSWORD
-        sync: false
+        fromDatabase:
+          name: electrician-db
+          property: connectionString
