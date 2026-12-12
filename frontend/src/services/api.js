@@ -1,4 +1,4 @@
-const BASE_URL = '/api';
+const BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 export async function request(endpoint, options = {}) {
   const token = localStorage.getItem('token');
@@ -39,8 +39,11 @@ export async function request(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-      const errorMsg = (data && (data.message || data.error)) || 'Something went wrong';
-      throw new Error(errorMsg);
+      let errorMsg = (data && typeof data === 'object' && (data.message || data.error)) || null;
+      if (!errorMsg && response.status === 404 && typeof data === 'string' && data.includes('NOT_FOUND')) {
+        errorMsg = 'Backend server is not connected to this deployment (API returned 404). Deploy the backend on Render/Railway or set VITE_API_URL.';
+      }
+      throw new Error(errorMsg || 'Something went wrong');
     }
 
     return data;
