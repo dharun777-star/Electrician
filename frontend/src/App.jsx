@@ -23,13 +23,7 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
   const [showIntro, setShowIntro] = useState(() => {
-    const isCheckin = 
-      window.location.pathname.startsWith('/checkin') || 
-      window.location.pathname.startsWith('/track-checkin') || 
-      window.location.search.includes('checkin=true') ||
-      window.location.search.includes('checkin');
-    if (isCheckin) return false;
-    return !sessionStorage.getItem('rn_intro_viewed_v3');
+    return window.location.search.includes('intro=true');
   });
 
   const isCheckinRoute = 

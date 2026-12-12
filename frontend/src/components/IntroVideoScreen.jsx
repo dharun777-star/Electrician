@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Zap,
   Play,
@@ -69,8 +69,18 @@ export default function IntroVideoScreen({ onFinish }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [progress, setProgress] = useState(0); // 0 to 100
   const [isExiting, setIsExiting] = useState(false);
+  const hasExitedRef = useRef(false);
 
   const currentSlide = INTRO_SLIDES[slideIndex];
+
+  const handleExit = useCallback(() => {
+    if (hasExitedRef.current) return;
+    hasExitedRef.current = true;
+    setIsExiting(true);
+    setTimeout(() => {
+      if (onFinish) onFinish();
+    }, 450);
+  }, [onFinish]);
 
   // Timer loop for natural slide progress
   useEffect(() => {
@@ -80,29 +90,22 @@ export default function IntroVideoScreen({ onFinish }) {
     const step = (intervalMs / currentSlide.duration) * 100;
 
     const timer = setInterval(() => {
-      setProgress((prev) => {
-        if (prev + step >= 100) {
-          if (slideIndex < INTRO_SLIDES.length - 1) {
-            setSlideIndex((s) => s + 1);
-            return 0;
-          } else {
-            handleExit();
-            return 100;
-          }
-        }
-        return prev + step;
-      });
+      setProgress((prev) => Math.min(100, prev + step));
     }, intervalMs);
 
     return () => clearInterval(timer);
-  }, [slideIndex, isPlaying, isExiting, currentSlide.duration]);
+  }, [isPlaying, isExiting, currentSlide.duration]);
 
-  const handleExit = () => {
-    setIsExiting(true);
-    setTimeout(() => {
-      if (onFinish) onFinish();
-    }, 450);
-  };
+  // Advance slide or exit once progress reaches 100
+  useEffect(() => {
+    if (progress < 100 || isExiting) return;
+    if (slideIndex < INTRO_SLIDES.length - 1) {
+      setSlideIndex((s) => s + 1);
+      setProgress(0);
+    } else {
+      handleExit();
+    }
+  }, [progress, slideIndex, isExiting, handleExit]);
 
   const handleNext = () => {
     if (slideIndex < INTRO_SLIDES.length - 1) {

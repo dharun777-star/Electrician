@@ -87,7 +87,7 @@ export default function Navbar({ onNavigate, currentTab, onWatchIntro }) {
             style={{ padding: '7px 12px' }}
           >
             <LogOut size={16} />
-            <span style={{ display: 'none', '@media (min-width: 640px)': { display: 'inline' } }}>Logout</span>
+            <span>Logout</span>
           </button>
         </div>
       </div>
