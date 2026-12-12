@@ -158,7 +158,7 @@ public class EmployeeService {
         if (dto.getStatus() != null) {
             employee.setStatus(dto.getStatus());
             // Sync user active state
-            userRepository.findByEmployeeId(id).ifPresent(user -> {
+            userRepository.findFirstByEmployeeId(id).ifPresent(user -> {
                 user.setActive(dto.getStatus() == EmployeeStatus.ACTIVE);
                 userRepository.save(user);
             });
@@ -166,7 +166,7 @@ public class EmployeeService {
 
         // Update password if provided
         if (StringUtils.hasText(dto.getPassword())) {
-            userRepository.findByEmployeeId(id).ifPresent(user -> {
+            userRepository.findFirstByEmployeeId(id).ifPresent(user -> {
                 user.setPassword(passwordEncoder.encode(dto.getPassword().trim()));
                 userRepository.save(user);
             });

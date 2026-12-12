@@ -82,11 +82,28 @@ export default function LocationMap({
     (loc.startLatitude != null && loc.startLongitude != null) || (loc.endLatitude != null && loc.endLongitude != null)
   );
 
-  // Default fallback center when no pins or markers exist: Karur, Tamil Nadu (10.9601, 78.0766)
-  const defaultCenter = [10.9601, 78.0766];
-  const mapCenter = selectedPin && selectedPin.lat != null && selectedPin.lng != null
+  const hasPin = Boolean(selectedPin && selectedPin.lat != null && selectedPin.lng != null);
+  const hasExplicitCenter = Array.isArray(center) && center.length === 2 && center[0] != null && center[1] != null;
+
+  if (validMarkers.length === 0 && !hasPin && !hasExplicitCenter && !onLocationSelect) {
+    return (
+      <div className="panel" style={{ padding: '36px 24px', textAlign: 'center' }}>
+        <MapPin size={32} color="var(--primary)" style={{ margin: '0 auto 10px', opacity: 0.75 }} />
+        <div style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 4 }}>{title}</div>
+        <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+          No GPS coordinates available to display on the map.
+        </div>
+      </div>
+    );
+  }
+
+  const mapCenter = hasPin
     ? [Number(selectedPin.lat), Number(selectedPin.lng)]
-    : (center || (validMarkers.length > 0 ? [Number(validMarkers[0].startLatitude ?? validMarkers[0].endLatitude), Number(validMarkers[0].startLongitude ?? validMarkers[0].endLongitude)] : defaultCenter));
+    : (hasExplicitCenter
+        ? center
+        : (validMarkers.length > 0
+            ? [Number(validMarkers[0].startLatitude ?? validMarkers[0].endLatitude), Number(validMarkers[0].startLongitude ?? validMarkers[0].endLongitude)]
+            : [10.9601, 78.0766]));
 
   return (
     <div className="panel" style={{ overflow: 'hidden' }}>
