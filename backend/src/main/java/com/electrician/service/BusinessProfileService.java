@@ -4,6 +4,7 @@ import com.electrician.dto.BusinessProfileDto;
 import com.electrician.entity.BusinessProfile;
 import com.electrician.repository.BusinessProfileRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -15,7 +16,7 @@ public class BusinessProfileService {
         this.businessProfileRepository = businessProfileRepository;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public BusinessProfileDto getProfile() {
         BusinessProfile profile = businessProfileRepository.findFirstByOrderByIdAsc()
                 .orElseGet(() -> {

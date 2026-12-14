@@ -42,7 +42,7 @@ USER appuser
 
 ENV PORT=8080
 ENV TZ=Asia/Kolkata
-ENV JAVA_OPTS="-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_OPTS="-Xms64m -Xmx224m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -Xss256k -XX:+UseSerialGC"
 
 EXPOSE 8080
 

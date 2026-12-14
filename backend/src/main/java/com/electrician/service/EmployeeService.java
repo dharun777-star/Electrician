@@ -52,10 +52,17 @@ public class EmployeeService {
 
     @Transactional(readOnly = true)
     public List<EmployeeDto> getAllEmployees(String search, EmployeeStatus status) {
-        List<Employee> employees = employeeRepository.searchEmployees(
-                StringUtils.hasText(search) ? search.trim() : null,
-                status
-        );
+        List<Employee> employees;
+        if (StringUtils.hasText(search)) {
+            String pattern = "%" + search.trim().toLowerCase() + "%";
+            employees = status != null
+                    ? employeeRepository.searchByPatternAndStatus(pattern, status)
+                    : employeeRepository.searchByPattern(pattern);
+        } else {
+            employees = status != null
+                    ? employeeRepository.findByStatusOrderByIdAsc(status)
+                    : employeeRepository.findAllByOrderByIdAsc();
+        }
         return employees.stream().map(this::mapToDto).collect(Collectors.toList());
     }
 

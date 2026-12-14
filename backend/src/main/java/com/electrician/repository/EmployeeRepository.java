@@ -16,13 +16,24 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     boolean existsByEmployeeCode(String employeeCode);
     List<Employee> findByStatus(EmployeeStatus status);
 
+    List<Employee> findAllByOrderByIdAsc();
+
+    List<Employee> findByStatusOrderByIdAsc(EmployeeStatus status);
+
     @Query("SELECT e FROM Employee e WHERE " +
-           "(:search IS NULL OR LOWER(e.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "OR LOWER(e.employeeCode) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "OR LOWER(e.phone) LIKE LOWER(CONCAT('%', :search, '%'))) " +
-           "AND (:status IS NULL OR e.status = :status) " +
+           "(LOWER(e.name) LIKE :pattern " +
+           "OR LOWER(e.employeeCode) LIKE :pattern " +
+           "OR LOWER(e.phone) LIKE :pattern) " +
            "ORDER BY e.id ASC")
-    List<Employee> searchEmployees(@Param("search") String search, @Param("status") EmployeeStatus status);
+    List<Employee> searchByPattern(@Param("pattern") String pattern);
+
+    @Query("SELECT e FROM Employee e WHERE " +
+           "(LOWER(e.name) LIKE :pattern " +
+           "OR LOWER(e.employeeCode) LIKE :pattern " +
+           "OR LOWER(e.phone) LIKE :pattern) " +
+           "AND e.status = :status " +
+           "ORDER BY e.id ASC")
+    List<Employee> searchByPatternAndStatus(@Param("pattern") String pattern, @Param("status") EmployeeStatus status);
 
     long countByStatus(EmployeeStatus status);
 }

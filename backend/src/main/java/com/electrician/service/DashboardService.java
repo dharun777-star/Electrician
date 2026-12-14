@@ -106,7 +106,9 @@ public class DashboardService {
                         "Started Work",
                         log.getStartTime().format(TIME_FORMATTER),
                         log.getStartTime(),
-                        log.getStartLatitude() != null ? "GPS: " + String.format("%.4f, %.4f", log.getStartLatitude(), log.getStartLongitude()) : "No GPS"
+                        log.getStartLatitude() != null && log.getStartLongitude() != null
+                                ? "GPS: " + String.format("%.4f, %.4f", log.getStartLatitude(), log.getStartLongitude())
+                                : "No GPS"
                 ));
             }
         }
